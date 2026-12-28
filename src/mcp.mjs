@@ -7,16 +7,16 @@ const tools = [
     description:
       'Persistent JS REPL for multi-step search, filtering, parsing, and batch file edits. '
       + 'Top-level await & Promise.all supported; top-level const/let/var persist across calls. '
-      + 'Returns compact logs, last expression value ($_), full overflow in _out[id], and variable summary via vars(). '
-      + 'Use built-in globals directly (no require/import): '
-      + 'path, file(p).text()/.read()/.lines()/.slice(start,end)/.head(n)/.tail(n)/.json()/.bytes()/.stat()/.exists()/.write(s)/.append(s)/.edit(old,new), '
-      + 'edit(p,old,new,{replaceAll}), write(p,s), ls(dir,{hidden,fullPath,withTypes}), pwd(), '
-      + 'rg(pattern,paths?,{glob,type,typeNot,ignoreCase,smartCase,fixedStrings,filesWithMatches,maxCount,context,count,json,noFilename,lineNumber,hidden,noIgnore,maxDepth}), '
-      + 'fd(pattern?,paths?,{extension,type,maxDepth,minDepth,exclude,fullPath,glob,maxResults,hidden,noIgnore,ignoreCase,caseSensitive}), '
-      + '$`cmd` or $(cmd,{cwd,timeout,env,stdin,nothrow}) with .stdin(s)/.cwd(d)/.env(e)/.timeout(ms)/.nothrow()/.quiet()/.text()/.lines()/.json()/.stderr()/.combined(). '
-      + 'rg/fd/$ results are iterable and expose .text, .lines, .ok, .json(), .catch(), .finally(). '
-      + 'Standard globals: console/log, TextEncoder, TextDecoder, btoa, atob, URLSearchParams, structuredClone, performance.now(), queueMicrotask, sleep(ms). '
-      + 'No Buffer (use (await file(p).stat()).size or new TextEncoder().encode(s).length). '
+      + 'Print concise summaries only (do not console.log whole source files verbatim; if output truncates to uncut-<id>.txt, slice _out[id] selectively or read the file path directly). '
+      + 'No require/import or Buffer. Built-in globals (.d.ts): '
+      + 'rg(pat: string|RegExp, paths?, opts?): QueryPromise; '
+      + 'fd(pat?: string|null, paths?, opts?): QueryPromise; '
+      + '$(cmd, {cwd?,timeout?,env?,stdin?,nothrow?}) / $`cmd`: ShellPromise (.stdin/.cwd/.env/.timeout/.nothrow/.quiet/.text()/.lines()/.json()/.stderr()/.combined()); '
+      + 'Chain .lines()/.text()/.json() on rg/fd/$ (bare await returns {text,lines,ok,json()}, iterable; supports .catch()/.finally()). '
+      + 'file(p): {text(),read(),lines():Promise<string[]>,slice(start,end):Promise<string>,head(n?),tail(n?),json(),bytes(),stat(),exists(),write(s),append(s),edit(old,new,{replaceAll}?)}; '
+      + 'edit(p,old,new,{replaceAll}?); write(p,s); pwd(); path; '
+      + 'ls(dir?,{hidden?,fullPath?,withTypes?}) (withTypes entries have boolean isFile/isDirectory/isSymbolicLink properties, NOT methods); '
+      + 'vars(); $_; _out[id]; console/log; TextEncoder/TextDecoder; btoa/atob; URLSearchParams; structuredClone; performance.now(); sleep(ms). '
       + 'Pass code (optional description, cwd, timeout_ms 1000-300000).',
     inputSchema: {
       type: 'object',

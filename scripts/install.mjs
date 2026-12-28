@@ -293,7 +293,10 @@ function installCodex(opts, log) {
     'command = "node"',
     `args = [${JSON.stringify(CLI_PATH)}]`,
   ])
-  toml = upsertTomlSection(toml, envSection, ['CODE_MODE_HARNESS = "codex"'])
+  toml = upsertTomlSection(toml, envSection, [
+    'CODE_MODE_HARNESS = "codex"',
+    'CODE_MODE_MAX_OUTPUT_BYTES = "32000"',
+  ])
   if (opts.hook) toml = ensureTomlFeatureHooksTrue(toml)
   writeText(configToml, toml, opts.dryRun, log)
 

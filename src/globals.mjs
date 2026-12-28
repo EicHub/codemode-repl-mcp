@@ -288,7 +288,7 @@ export function install(send, createPath, createCodec, createStdlib) {
     path: createPath(() => cwd), require, vars,
     $, file, log, ShellError, ...stdlib,
     rg: (...args) => query('rg', ...args),
-    fd: (pattern = '', ...args) => query('fd', pattern, ...args),
+    fd: (pattern, ...args) => query('fd', pattern ?? '', ...args),
     edit: (...args) => request('edit', ...args),
     write: (...args) => request('write', ...args),
     sleep: ms => request('sleep', ms),

@@ -125,20 +125,22 @@ test('rg, fd, file, ls, edit, write, path, and Promise.all ergonomics', async ()
   try {
     await srv.send('initialize', {})
     const r1 = await srv.evalCode(`
-      const [hits, files, dir, slice, json] = await Promise.all([
+      const [hits, files, nullFiles, dir, slice, json] = await Promise.all([
         rg(/world/i, { glob: '*.js' }).lines(),
         fd('', { type: 'f' }).lines(),
+        fd(null, '.', { type: 'f' }).lines(),
         ls('.', { withTypes: true }),
         file('a.txt').slice(2, 3),
         file('data.json').json(),
       ])
       const caught = await rg('nonexistent_xyz_token').catch(() => 'caught')
-      ;({ hits, fileCount: files.length, dirNames: dir.map(d => d.name), slice, json, ok: caught.ok, lines: caught.lines })
+      ;({ hits, fileCount: files.length, nullFileCount: nullFiles.length, dirNames: dir.map(d => d.name), slice, json, ok: caught.ok, lines: caught.lines })
     `, { cwd: work })
     assert.equal(r1.isError, false)
     assert.match(r1.text, /sub\/b\.js:1:export const hello/)
     assert.match(r1.text, /"slice":"beta\\ngamma"/)
     assert.match(r1.text, /"fileCount":3/)
+    assert.match(r1.text, /"nullFileCount":3/)
     assert.match(r1.text, /"k":123/)
     assert.match(r1.text, /"ok":false/)
 

@@ -4,10 +4,19 @@ description: Code Mode persistent JS REPL preference for Antigravity (agy)
 
 ## Code Mode First (`codemode-repl-mcp` MCP)
 
-When `codemode-repl-mcp` is mounted, call `codemode-repl-mcp/repl` directly (pass `code` and optional `description`) for multi-step code search, reading/filtering multiple files, JSON/log parsing, and batch edits. Keep intermediate data in JS variables and print only concise summaries so raw output does not bloat context. Use native `run_command` for long-running background commands, builds, tests, or single-step `git` operations (prefix `SHELL_OK=1` if the enforce hook blocks an intentional shell command).
+When `codemode-repl-mcp` is mounted, split work cleanly by tool strengths:
+- **Use `codemode-repl-mcp/repl`** (pass `code` and optional `description`) for multi-step codebase search (`rg`/`fd`), filtering/aggregating across many files, parsing logs/JSON, locating symbols/call-sites, extracting concise snippets (`< 9.6 KB`), cross-turn variable reuse, and batch edits across multiple files.
+- **Use parallel native `read_file`** (up to 46 KB/file; batch multiple files in one turn) whenever you already know the target files and need to read their full source verbatim. **Never** dump full source files via `console.log` in `repl` — `repl` caps output at 9.6 KB to avoid host spill-to-file, so dumping whole files causes truncation and costly extra turns. If a `repl` output overflows to `uncut-<id>.txt` and you need the full text, read that path once with `read_file` (or slice `_out[id]` selectively).
+- **Use `run_command`** for builds, tests, long-running background commands, or single-step `git` (prefix `SHELL_OK=1` if blocked).
 
-Built-in REPL globals (no `require`/`import`, no `Buffer`):
-- Search: `rg(/pattern/, paths?, {glob, type, ignoreCase, fixedStrings, filesWithMatches, maxCount, context})` and `fd(pattern?, paths?, {extension, type, maxDepth})`. Pass paths as the 2nd arg (or `path`/`paths` in opts). Supports `.lines()`, `.text()`, `.json()`, `.catch()`, `.finally()`.
-- Files & dirs: `file(p).text()/.lines()/.slice(start, end)/.head(n)/.tail(n)/.json()/.stat()/.exists()/.edit(old, new)/.write(text)/.append(text)` (1-based inclusive line numbers), `edit(p, old, new, {replaceAll})`, `write(p, text)`, `ls(dir, {hidden, fullPath, withTypes})`, `path`, `pwd()`.
-- Shell & stdlib: `` $`cmd` `` or `$(cmd, {cwd, timeout, env, stdin, nothrow})`, use `$("python3 -").stdin(script)` for multi-line Python. `Promise.all` for concurrency; `new TextEncoder().encode(s).length` for UTF-8 byte length.
-- Persistence: top-level `const`/`let`/`var` persist across evals; inspect with `vars()`, last value `$_`, overflow cache `_out[id]`.
+Built-in REPL globals (no `require`/`import`, no `Buffer`; top-level `const`/`let`/`var` persist across calls):
+```ts
+// Always chain .lines()/.text() for arrays/strings; bare await returns { text, lines, ok, json() }
+rg(pat: string | RegExp, paths?: string | string[], opts?: { glob?, type?, ignoreCase?, smartCase?, fixedStrings?, filesWithMatches?, maxCount?, context?, count?, json?, hidden?, noIgnore?, maxDepth? }): QueryPromise
+fd(pat?: string | null, paths?: string | string[], opts?: { extension?, type?, maxDepth?, exclude?, fullPath?, glob?, maxResults?, hidden?, noIgnore? }): QueryPromise
+file(p: string): { text(): Promise<string>; lines(): Promise<string[]>; slice(start: number, end?: number): Promise<string>; head(n?: number): Promise<string>; tail(n?: number): Promise<string>; json(): Promise<any>; stat(): Promise<{ size: number; isFile: boolean; isDirectory: boolean }>; exists(): Promise<boolean>; edit(old: string, next: string, opts?: { replaceAll?: boolean }): Promise<number>; write(s: string): Promise<string>; append(s: string): Promise<string> } // slice is 1-based inclusive
+ls(dir?: string, opts?: { hidden?: boolean; fullPath?: boolean; withTypes?: boolean }): Promise<string[] | { name: string; path?: string; isFile: boolean; isDirectory: boolean; isSymbolicLink: boolean }[]> // boolean properties, NOT methods
+edit(p: string, old: string, next: string, opts?: { replaceAll?: boolean }): Promise<number>; write(p: string, s: string): Promise<string>; pwd(): string; path: PathAPI
+$(cmd: string, opts?: { cwd?, timeout?, env?, stdin?, nothrow? }): ShellPromise // or $`cmd`; use $("python3 -").stdin(script) for multi-line Python
+// Concurrency & state: Promise.all(...), new TextEncoder().encode(s).length, vars(), $_, _out[id]
+```

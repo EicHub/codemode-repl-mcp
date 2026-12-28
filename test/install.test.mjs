@@ -57,6 +57,7 @@ test('installer cleanly installs, updates idempotently, preserves existing confi
     assert.match(toml, /hooks = true/)
     assert.match(toml, /\[mcp_servers\.other\]/)
     assert.match(toml, /\[mcp_servers\.codemode-repl-mcp\]/)
+    assert.match(toml, /CODE_MODE_MAX_OUTPUT_BYTES = "32000"/)
     const agents = readFileSync(join(codexDir, 'AGENTS.md'), 'utf8')
     assert.match(agents, /Keep this intact\./)
     assert.match(agents, /<!-- codemode-repl-mcp:start -->/)
