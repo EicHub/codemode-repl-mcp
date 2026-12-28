@@ -60,6 +60,8 @@ export function install(send, createPath, createCodec, createStdlib) {
         : ''
       if (/\bpython3?\s+-c\b/.test(command) && result.stderr.includes('SyntaxError'))
         hint += ' (hint: use $("python3 -").stdin(script) for multi-line Python to avoid quote/newline escaping)'
+      if (command === 'fd' && result.stderr.includes('regex parse error'))
+        hint += " (hint: fd pattern is regex by default; use { glob: true } for '*.py' or { extension: 'py' })"
       super(`${command} exited with code ${result.exitCode} ${result.stderr}${hint}`)
       Object.assign(this, result, { name: 'ShellError', command })
     }
@@ -111,6 +113,20 @@ export function install(send, createPath, createCodec, createStdlib) {
     async text() { return (await this).stdout }
     async lines() { return lines(await this.text()) }
     async json() { return (await this).json() }
+    async matches() {
+      if (this.kind !== 'rg') throw new TypeError('.matches() is only supported on rg()')
+      this.assertMutable()
+      const opts = this.args.at(-1)
+      if (opts !== null) opts.json = true
+      const events = await this.json()
+      return events
+        .filter(e => e.type === 'match' && e.data?.path?.text && typeof e.data?.lines?.text === 'string')
+        .map(e => ({
+          file: e.data.path.text,
+          line: e.data.line_number,
+          text: e.data.lines.text.replace(/\r?\n$/, ''),
+        }))
+    }
   }
   class ShellPromise extends QueryPromise {
     stdin(text) {

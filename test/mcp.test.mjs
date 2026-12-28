@@ -125,8 +125,10 @@ test('rg, fd, file, ls, edit, write, path, and Promise.all ergonomics', async ()
   try {
     await srv.send('initialize', {})
     const r1 = await srv.evalCode(`
-      const [hits, files, nullFiles, dir, slice, json] = await Promise.all([
+      const [hits, structured, noMatches, files, nullFiles, dir, slice, json] = await Promise.all([
         rg(/world/i, { glob: '*.js' }).lines(),
+        rg(/world/i, { glob: '*.js' }).matches(),
+        rg('nonexistent_xyz_token').matches(),
         fd('', { type: 'f' }).lines(),
         fd(null, '.', { type: 'f' }).lines(),
         ls('.', { withTypes: true }),
@@ -134,10 +136,12 @@ test('rg, fd, file, ls, edit, write, path, and Promise.all ergonomics', async ()
         file('data.json').json(),
       ])
       const caught = await rg('nonexistent_xyz_token').catch(() => 'caught')
-      ;({ hits, fileCount: files.length, nullFileCount: nullFiles.length, dirNames: dir.map(d => d.name), slice, json, ok: caught.ok, lines: caught.lines })
+      ;({ hits, structured, noMatches, fileCount: files.length, nullFileCount: nullFiles.length, dirNames: dir.map(d => d.name), slice, json, ok: caught.ok, lines: caught.lines })
     `, { cwd: work })
     assert.equal(r1.isError, false)
     assert.match(r1.text, /sub\/b\.js:1:export const hello/)
+    assert.match(r1.text, /"file":"(?:\.\/)?sub\/b\.js","line":1,"text":"export const hello = \\"WORLD\\""/)
+    assert.match(r1.text, /"noMatches":\[\]/)
     assert.match(r1.text, /"slice":"beta\\ngamma"/)
     assert.match(r1.text, /"fileCount":3/)
     assert.match(r1.text, /"nullFileCount":3/)

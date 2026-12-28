@@ -71,11 +71,11 @@ Prompts give **only symptoms, business goals, and acceptance criteria** — matc
 | Scenario (Zero-Hint Exploratory) | Arm | Model Steps | `cache_read` | Uncached Input | Output | Peak Context (Growth) | Full Tool Bytes | Wall | REPL (Err / Trunc) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---|
 | **E3: Large Production Repo (~250+ files, 8 turns, read-only)** | Native | 38 | 5,693K | 282.8K | 45.4K | 273.9K (+259.4K) | 753.8 KB | 570s | 0 |
-| | **codemode-repl-mcp** | 45 | 6,222K *(+9.3%)* | 377.4K | 45.4K | **254.4K (+238.7K, -8.0%)** | **673.4 KB (-10.7%)** | **558s (-2.2%)** | 30 (1 `fd` regex / 8 trunc) |
-| **E1: Bugfix + Cross-Cutting Feature (39 files / 20 KB, 10 turns)** | Native | 29 | 1,272K | 110.4K | 56.6K | 83.2K (+71.4K) | 48.0 KB | 481s | 0 *(14/14 pass)* |
-| | **codemode-repl-mcp** | 31 | 1,534K *(+20.6%)* | 130.6K | **55.6K** | 88.4K (+75.4K) | 63.1 KB | 519s | 6 (**0 err** / 1 trunc, 14/14 pass) |
-| **E2: Security & Arch Audit (20 files / 192 KB, 8 turns)** | Native | 14 | 667K | 157.0K | 48.7K | 100.0K (+87.3K) | 124.8 KB | 445s | 0 |
-| | **codemode-repl-mcp** | 16 | 850K *(+27.4%)* | 179.0K | **47.0K** | 100.6K (**+86.6K, -0.7%**) | 127.8 KB | **407s (-8.6%)** | 1 (**0 err** / 2 trunc) |
+| | **codemode-repl-mcp** | **31 (-18.4%)** | **3,478K (-38.9%)** | **198.8K (-29.7%)** | 46.5K | **192.0K (+176.0K, -32.2%)** | **440.9 KB (-41.5%)** | **495s (-13.3%)** | 21 (**0 err** / 12 trunc; 71 `.matches()`) |
+| **E1: Bugfix + Cross-Cutting Feature (39 files / 20 KB, 10 turns)** | Native | 29 | 1,272K | 110.4K | 56.6K | 83.2K (+71.4K) | 48.0 KB | 481s | 0 *(14/14 pass; 1 missed site)* |
+| | **codemode-repl-mcp** | **23 (-20.7%)** | **1,091K (-14.2%)** | **106.0K (-4.0%)** | **55.8K** | 89.0K (+75.7K) | 61.2 KB | **470s (-2.2%)** | 8 (**0 err** / 2 trunc; **15/15 pass, 0 missed**) |
+| **E2: Security & Arch Audit — Small Repo (20 files / 192 KB, 8 turns)** | Native | 14 | 667K | 157.0K | 48.7K | 100.0K (+87.3K) | 124.8 KB | 445s | 0 *(20 files read directly)* |
+| | **codemode-repl-mcp** | 15 | 811K *(+21.5%)* | 159.2K | 53.8K | 106.7K (+92.4K) | **124.5 KB (-0.2%)** | 453s | 1 (**0 err** / 2 trunc; 20 native reads) |
 
 ### 2. Data-Heavy, Batch-Edit, Multi-Artifact Workflows & Boundary Controls
 
@@ -88,7 +88,7 @@ Prompts give **only symptoms, business goals, and acceptance criteria** — matc
 | **Real Multi-Artifact Audit (42 SQL views + catalog + code, 10 turns)** | Native | 28 | 1,585.9K | 119.2K | 19.0K | 87.0K (+59.9K) | — | 282s | 18 native `read_file` calls in T4/T6 |
 | | **codemode-repl-mcp** | **28** | **1,387.5K (-12.5%)** | **104.2K (-12.6%)** | 20.8K | **74.2K (+46.5K, -22.3%)** | — | 283s | **-14.6% peak context**, 1 err |
 | **S1: Multi-Module Audit (552 KB, 8 turns)** | Native | 17 | 328.9K | 56.7K | 10.1K | 32.3K (+20.6K) | 33.5 KB | 151s | Native ran `python3 -c` on 6/8 turns |
-| | **codemode-repl-mcp** | 19 | 359.2K *(+9.2%)* | 61.1K | 11.8K | **30.5K (+17.8K, -13.5%)** | **19.8 KB (-40.8%)** | 167s | Smaller context & tool bytes; +2 extra steps in 8 turns |
+| | **codemode-repl-mcp** | **15 (-11.8%)** | 348.3K *(+5.9%)* | **56.3K (-0.7%)** | 13.2K | 37.2K (+24.0K) | **32.6 KB (-2.6%)** | 166s | **0 err**, 100% ground-truth match; fewer steps than native |
 | **S4: Control — Single-File Bug Fix (2 turns)** | Native | 6 | 59.3K | 24.8K | 3.2K | 15.6K (+3.9K) | 2.5 KB | 60s | Baseline |
 | | **codemode-repl-mcp** | 6 | 62.2K *(+4.9%)* | 25.5K | **2.8K** | 16.1K (+3.5K) | 2.4 KB | **54s** | **0 REPL calls, 0 hook blocks**; isolates exact **+914 tok** fixed install overhead |
 | **S5: Negative Control — Guided Full-Repo Read (20 files / 192 KB, 14 turns)** | Native | 20 | 1,234.9K | 106.9K | 47.5K | 99.5K (+87.8K) | 126.4 KB | 422s | Native eagerly read all 20 files in T1 (51K ctx), then 0 tools T2–T10 |
@@ -109,9 +109,9 @@ Audited across **4 real multi-hour `agy` sessions** (`214` user turns, `1,194` p
 
 ### 4. Practical Guidance: Where It Wins vs. Where Native Tools Win
 
-- **Immediate net savings (even in 6–10 turns)**: Large log/JSON forensics with iterative follow-ups (`S2`: **-10.3% `cache_read`**, **-11.9% growth**), multi-file bulk refactoring (`S3`: **-6.0% `cache_read`**, **-19.4% growth**, **-28.2% tool bytes**), and multi-artifact cross-checking (**-12.5% `cache_read`**, **-22.3% growth**).
-- **Long-session compounding on large repos**: On `E3` (~250+ files), `codemode-repl-mcp` kept peak context **19.5K smaller** (`-8.0%` growth), returned **10.7% fewer tool bytes**, and finished faster (`558s` vs `570s`). While 8 turns is short to amortize extra search steps (`+9.3%` `cache_read`), keeping context ~20K leaner per turn compounds across 30–100+ turn sessions and delays lossy context compaction.
-- **When native tools win**: Small repos (`< 200 KB`, like `E1`/`E2`/`S5`) where parallel native `read_file` loads the whole relevant codebase in 1–2 steps, or 1–2 turn single-file fixes (`S4`: 0 REPL calls, **+914 tok** fixed install overhead).
+- **Big wins on large repos & cross-cutting work**: On `E3` (~250+ files, 8 turns), structured multi-hop `rg().matches() → file().slice()` beat Native on every turn — cutting steps **-18.4%** (`31` vs `38`), `cache_read` **-38.9%** (**-2.22M tokens**), uncached input **-29.7%**, context growth **-32.2%** (**-83.4K smaller peak**), tool bytes **-41.5%**, and wall time **-13.3%** with **0 errors**. On `E1` (bugfix + cross-cutting refactor), batching all edits and test runs inside `repl` cut steps **-20.7%** (`23` vs `29`) and `cache_read` **-14.2%** while catching an extra hardcoded site Native missed (**15/15** tests pass vs 14/14).
+- **Consistent savings on data forensics, batch refactors & multi-artifact audits**: `S2` (6.8 MB NDJSON: **-10.3% `cache_read`**, **-11.9% growth**), `S3` (12-module migration: **-6.0% `cache_read`**, **-19.4% growth**, **-28.2% tool bytes**), and the 42-view multi-artifact audit (**-12.5% `cache_read`**, **-22.3% growth**).
+- **When native tools win**: Small repos (`< 200 KB`, like `E2`/`S5`) where parallel native `read_file` loads all 20 files directly in 1–2 steps, or 1–2 turn single-file edits (`S4`: 0 REPL calls, **+914 tok** fixed install overhead).
 
 ---
 
@@ -165,7 +165,7 @@ All built-ins are injected directly as globals (**`require` and `import` are int
 
 | Primitive | Usage |
 |---|---|
-| `rg(pattern, paths?, opts?)` | Runs `ripgrep`. Accepts `/regex/ig` or string, path(s) as 2nd arg or `opts.path`/`opts.paths`. Options: `glob`, `type`, `typeNot`, `ignoreCase`, `smartCase`, `fixedStrings`, `filesWithMatches`, `maxCount`, `context`, `beforeContext`, `afterContext`, `count`, `json`, `lineNumber`, `noFilename`, `withFilename`, `hidden`, `noIgnore`, `maxDepth`, `timeout`, `cwd`. Chain `.lines()`, `.text()`, `.json()`, `.nothrow()`, `.catch()`, `.finally()`. |
+| `rg(pattern, paths?, opts?)` | Runs `ripgrep`. Accepts `/regex/ig` or string, path(s) as 2nd arg or `opts.path`/`opts.paths`. Options: `glob`, `type`, `typeNot`, `ignoreCase`, `smartCase`, `fixedStrings`, `filesWithMatches`, `maxCount`, `context`, `beforeContext`, `afterContext`, `count`, `json`, `lineNumber`, `noFilename`, `withFilename`, `hidden`, `noIgnore`, `maxDepth`, `timeout`, `cwd`. Chain `.matches()` (`Promise<{file,line,text}[]>` via `rg --json`), `.lines()`, `.text()`, `.json()`, `.nothrow()`, `.catch()`, `.finally()`. |
 | `fd(pattern?, paths?, opts?)` | Runs `fd`/`fdfind`. Options: `extension`, `type`, `maxDepth`, `minDepth`, `exclude`, `fullPath`, `glob`, `maxResults`, `hidden`, `noIgnore`, `ignoreCase`, `caseSensitive`, `absolutePath`, `follow`, `timeout`, `cwd`. Same result helpers as `rg`. |
 | `file(path)` | `.text()` / `.read()`, `.lines()`, `.json()`, `.head(n=20)`, `.tail(n=20)`, `.slice(start, end?)` (1-based inclusive), `.bytes()` (Uint8Array, 16 MiB cap), `.stat()`, `.exists()`, `.write(s)`, `.append(s)`, `.edit(old, new, {replaceAll?})`. Per-path write lock serializes concurrent edits inside `Promise.all`. |
 | `edit(p, old, new, opts?)` / `write(p, s)` | Shorthand top-level file write/edit. `edit` requires exactly 1 match unless `{ replaceAll: true }`. |

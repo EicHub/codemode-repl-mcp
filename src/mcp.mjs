@@ -5,14 +5,13 @@ const tools = [
   {
     name: 'repl',
     description:
-      'Persistent JS REPL for multi-step search, filtering, parsing, and batch file edits. '
-      + 'Top-level await & Promise.all supported; top-level const/let/var persist across calls. '
-      + 'Print concise summaries only (do not console.log whole source files verbatim; if output truncates to uncut-<id>.txt, slice _out[id] selectively or read the file path directly). '
-      + 'No require/import or Buffer. Built-in globals (.d.ts): '
-      + 'rg(pat: string|RegExp, paths?, opts?): QueryPromise; '
-      + 'fd(pat?: string|null, paths?, opts?): QueryPromise; '
+      'Persistent JS REPL for multi-hop search+slice, filtering, parsing, and batch multi-file edits+tests in 1 step. '
+      + 'Hard goal: MINIMIZE LLM request steps — combine rg().matches() -> Promise.all(file().slice()) or batch edits + tests inside ONE call, and keep printed summaries < 8.5 KB (0 truncations; never console.log whole source files). '
+      + 'Top-level await & Promise.all supported; top-level const/let/var persist across calls. No require/import or Buffer. Built-in globals (.d.ts): '
+      + 'rg(pat: string|RegExp, paths?, opts?): QueryPromise (.matches(): Promise<{file,line,text}[]>, .lines(), .text(), .json()); '
+      + 'fd(pat?: string|null, paths?, opts?): QueryPromise (pat is regex; use {extension:"py"} or {glob:true} for "*.py"); '
       + '$(cmd, {cwd?,timeout?,env?,stdin?,nothrow?}) / $`cmd`: ShellPromise (.stdin/.cwd/.env/.timeout/.nothrow/.quiet/.text()/.lines()/.json()/.stderr()/.combined()); '
-      + 'Chain .lines()/.text()/.json() on rg/fd/$ (bare await returns {text,lines,ok,json()}, iterable; supports .catch()/.finally()). '
+      + 'Chain .matches()/.lines()/.text()/.json() on rg/fd/$ (bare await returns {text,lines,ok,json()}, iterable; supports .catch()/.finally()). '
       + 'file(p): {text(),read(),lines():Promise<string[]>,slice(start,end):Promise<string>,head(n?),tail(n?),json(),bytes(),stat(),exists(),write(s),append(s),edit(old,new,{replaceAll}?)}; '
       + 'edit(p,old,new,{replaceAll}?); write(p,s); pwd(); path; '
       + 'ls(dir?,{hidden?,fullPath?,withTypes?}) (withTypes entries have boolean isFile/isDirectory/isSymbolicLink properties, NOT methods); '
