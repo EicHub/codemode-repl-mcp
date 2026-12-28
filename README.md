@@ -1,5 +1,8 @@
 # codemode-repl-mcp
 
+[![CI](https://github.com/EicHub/codemode-repl-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/EicHub/codemode-repl-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
 [中文文档](./README.zh-CN.md) · [AI Agent Install Guide (EN)](./AGENT_INSTALL.md) · [给 AI 的安装手册 (中文)](./AGENT_INSTALL.zh-CN.md)
 
 A lightweight, persistent JavaScript REPL MCP server that brings **Claude Code-style Code Mode** to **Codex** and **Antigravity (`agy`)**.
@@ -41,12 +44,25 @@ const summary = files.map((p, i) => ({
 console.log(summary)
 ```
 
-In our real-world multi-repository usage (450+ production calls across long sessions on `agy`, zero model fine-tuning):
-- **65.6%** of evals combined **2+ operations** (up to **18** in a single eval);
-- **52.9%** executed **multi-hop data-dependent chains** (step 2 uses step 1's output — something parallel native tool calls cannot do);
-- **57.1%** filtered/parsed/aggregated intermediate data in memory before printing;
-- **66.9%** reused persisted top-level variables from earlier turns without re-reading disk;
-- **93.5%** success rate after ergonomic API alignment (most remaining errors are normal `ENOENT` / non-zero shell exit codes).
+### Real-World Benchmarks (450 Production Evals, Zero Fine-Tuning)
+
+Measured across **6 real multi-hour engineering sessions** on Antigravity (`agy` / Gemini, zero model fine-tuning for this MCP; synthetic smoke tests excluded):
+
+| Metric | All 6 Sessions (`n=450`) | Session A (`n=194`, multi-repo app) | Session B (`n=181`, tooling monorepo) | What it proves |
+|---|---:|---:|---:|---|
+| **Multi-op evals (`≥2 ops`)** | **65.6%** (295) | 51% (98) | **87%** (157) | Avg **2.83 ops/eval** (Session B: **3.71**), peak **18 ops** in 1 turn |
+| **Heavy batching (`≥4 ops`)** | **30.2%** (136) | — | — | Nearly 1/3 of calls collapse 4–18 traditional tool turns into 1 |
+| **Multi-hop chains (`depth ≥ 2`)** | **52.9%** (238) | 35% (67) | **75%** (135) | Step 2 consumes Step 1's output (parallel native tools cannot do this) |
+| **In-eval `Promise.all` concurrency** | **29.1%** (131) | **44%** (86) | 18% (32) | Concurrent IO/shell fan-out without waiting for another model turn |
+| **In-memory filter / parse / aggregate** | **57.1%** (257) | 41% (79) | **71%** (128) | Intermediate raw dumps stay in JS RAM instead of polluting context |
+| **Cross-turn variable reuse** | **66.9%** (301) | 53% (100) | **82%** (148) | Top-level `const`/`let` persist naturally — no re-reading files |
+| **Success rate (after ergonomic API alignment)** | **93.5%** (`333/356`) | 93.3% | 93.9% | Up from 86.2% before aligning intuitive JS APIs; genuine JS/await mistakes **< 3%** |
+
+**Concrete examples from real sessions:**
+- **18 chained steps → 1 eval (660 chars returned)**: Updated a milestone state, created 2 parent work items, parsed their returned IDs, created 4 dependent child items, and launched them in parallel — returning only a 660-character receipt to context.
+- **13-file header audit → 1 eval**: Looped over 13 hook scripts in JS, extracted only the first 50 lines of each into a summary object, replacing 13+ sequential `read_file` turns.
+- **Native tool replacement & cache stability**: In Session A, the model made **194** `repl` calls vs only **29** native `read_file`/`edit_file`/`run_command` calls; prompt cache hit rate stayed at **96.6%–97.1%** across 247–319 steps, with median eval output at **3.5K chars** (p90 **9.3K**, safely capped by the 9,600-byte budget).
+- **Why the enforce hook matters**: Across long sessions, the `PreToolUse` hook intercepted **13–30** habit-driven native shell fallbacks per session. Models rarely called explicit meta-helpers (`vars()`/`$_`/`_out` used only 4/450 times), yet reused persisted top-level variables in **66.9%** of calls — confirming that natural JS ergonomics beat custom meta-commands.
 
 ---
 
