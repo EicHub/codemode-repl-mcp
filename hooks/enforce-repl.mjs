@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Standalone zero-dependency PreToolUse hook for Antigravity (agy) and Codex.
+// Standalone zero-dependency PreToolUse hook for Antigravity (agy).
 // Nudges the model to use the persistent JS REPL MCP instead of bare shell
 // exploration (rg/fd/grep/find/cat/head/tail/sed/awk/jq), inline script one-liners,
 // or shell loops. Escape hatch: prefix the command with SHELL_OK=1.
@@ -27,11 +27,10 @@ const GUIDES = {
 }
 
 function parseCli(argv) {
-  const opts = { harness: null, server: 'codemode-repl-mcp', lang: 'en', skipConfigCheck: false }
+  const opts = { server: 'codemode-repl-mcp', lang: 'en', skipConfigCheck: false }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    if (arg === '--harness' && argv[i + 1]) opts.harness = argv[++i]
-    else if (arg === '--server' && argv[i + 1]) opts.server = argv[++i]
+    if (arg === '--server' && argv[i + 1]) opts.server = argv[++i]
     else if (arg === '--lang' && argv[i + 1]) opts.lang = argv[++i]
     else if (arg === '--no-config-check') opts.skipConfigCheck = true
   }
@@ -44,37 +43,6 @@ function isMcpEnabledInAgy(serverName) {
     const cfg = JSON.parse(readFileSync(file, 'utf8'))
     const entry = cfg?.mcpServers?.[serverName]
     return Boolean(entry && typeof entry === 'object' && entry.disabled !== true)
-  } catch {
-    return false
-  }
-}
-
-function isMcpEnabledInCodex(serverName) {
-  try {
-    const base = process.env.CODEX_HOME || join(homedir(), '.codex')
-    const raw = readFileSync(join(base, 'config.toml'), 'utf8')
-    const lines = raw.split(/\r?\n/)
-    let inSection = false
-    let found = false
-    for (const rawLine of lines) {
-      const line = rawLine.replace(/#.*$/, '').trim()
-      if (!line) continue
-      const header = line.match(/^\[([^\]]+)\]$/)
-      if (header) {
-        const key = header[1].trim()
-        inSection =
-          key === `mcp_servers.${serverName}` ||
-          key === `mcp_servers."${serverName}"` ||
-          key === `mcp_servers.'${serverName}'`
-        if (inSection) found = true
-        continue
-      }
-      if (inSection) {
-        const kv = line.match(/^enabled\s*=\s*(true|false)\b/)
-        if (kv) return kv[1] === 'true'
-      }
-    }
-    return found
   } catch {
     return false
   }
@@ -114,33 +82,16 @@ export function requiresRepl(script) {
 }
 
 export function evaluateHookPayload(payload, opts = {}) {
-  const { harness: explicitHarness = null, server = 'codemode-repl-mcp', lang = 'en', skipConfigCheck = false } = opts
+  const { server = 'codemode-repl-mcp', lang = 'en', skipConfigCheck = false } = opts
   if (!payload || typeof payload !== 'object') return null
   if (process.env.CODE_MODE_MCP_INSIDE === '1') return null
 
-  const harness = explicitHarness || (payload.toolCall ? 'agy' : payload.tool_name ? 'codex' : null)
-  if (harness !== 'agy' && harness !== 'codex') return null
-
-  let command = null
-  if (harness === 'agy') {
-    const tc = payload.toolCall
-    if (!tc || tc.name !== 'run_command') return null
-    command = tc.args?.CommandLine ?? tc.args?.command ?? null
-  } else {
-    if (payload.tool_name !== 'Bash') return null
-    if (payload.tool_target_is_remote === true) return null
-    if (typeof payload.agent_id === 'string' && payload.agent_id) return null
-    const raw = payload.tool_input?.command
-    if (typeof raw === 'string') command = raw
-    else if (Array.isArray(raw) && raw.every(p => typeof p === 'string')) command = raw.join(' ')
-  }
-
+  const tc = payload.toolCall
+  if (!tc || tc.name !== 'run_command') return null
+  const command = tc.args?.CommandLine ?? tc.args?.command ?? null
   if (typeof command !== 'string' || !command.trim()) return null
 
-  if (!skipConfigCheck) {
-    const enabled = harness === 'agy' ? isMcpEnabledInAgy(server) : isMcpEnabledInCodex(server)
-    if (!enabled) return null
-  }
+  if (!skipConfigCheck && !isMcpEnabledInAgy(server)) return null
 
   let shouldDeny = false
   try {
@@ -151,16 +102,7 @@ export function evaluateHookPayload(payload, opts = {}) {
   if (!shouldDeny) return null
 
   const reason = (GUIDES[lang] ?? GUIDES.en)(server)
-  if (harness === 'agy') {
-    return { decision: 'deny', reason }
-  }
-  return {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'deny',
-      permissionDecisionReason: reason,
-    },
-  }
+  return { decision: 'deny', reason }
 }
 
 function main() {

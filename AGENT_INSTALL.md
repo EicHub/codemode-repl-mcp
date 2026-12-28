@@ -1,16 +1,13 @@
 # AI Agent Installation Guide (`codemode-repl-mcp`)
 
-> **Audience**: This document is written for **Codex** and **Antigravity (`agy`)** agents installing `codemode-repl-mcp` on behalf of the user. Follow every step in order; do not skip preflight or verification.
+> **Audience**: This document is written for **Antigravity (`agy`)** agents installing `codemode-repl-mcp` on behalf of the user. Follow every step in order; do not skip preflight or verification.
 
 ---
 
 ## 1. Detect Your Environment & Prerequisites
 
 Check these first:
-1. **Which harness am I running in?**
-   - **Antigravity (`agy`)**: `~/.gemini/config/` exists or `agy` CLI is available.
-   - **Codex (`codex`)**: `$CODEX_HOME` or `~/.codex/` exists or `codex` CLI is available.
-   - If the user asked for both, use `--target all`.
+1. **Confirm you are running in Antigravity (`agy`)**: `~/.gemini/config/` exists or the `agy` CLI is available.
 2. **Check dependencies**:
    ```bash
    node -v          # Must be >= 24.0.0
@@ -39,23 +36,20 @@ Ensure `npm test` passes completely before modifying any user config.
 
 ---
 
-## 3. Configure Client (Preferred: Idempotent Installer Script)
+## 3. Configure Antigravity (Preferred: Idempotent Installer Script)
 
 Ask the user ONLY if ambiguous:
 - Whether they want English (`--lang en`) or Chinese (`--lang zh`) prompt rules and hook nudges.
 - Whether they want the **PreToolUse enforce hook** enabled (recommended: `--hook`; without it, models frequently fall back to raw shell commands).
 
-Then run the deterministic installer from `$INSTALL_DIR` (it parses JSON/TOML structurally and preserves all existing user MCP servers, hooks, and rules):
+Then run the deterministic installer from `$INSTALL_DIR` (it preserves all existing user MCP servers, hooks, and rules):
 
 ```bash
-# Antigravity (agy):
-node scripts/install.mjs --target agy --lang en --hook --check
+# English rules & hook nudges:
+node scripts/install.mjs --lang en --hook --check
 
-# Codex:
-node scripts/install.mjs --target codex --lang en --hook --check
-
-# Both (use --lang zh for Chinese):
-node scripts/install.mjs --target all --lang en --hook --check
+# Chinese rules & hook nudges:
+node scripts/install.mjs --lang zh --hook --check
 ```
 
 Use `--dry-run` first if the user wants to preview touched files.
@@ -65,8 +59,6 @@ Use `--dry-run` first if the user wants to preview touched files.
 ## 4. What Gets Configured (Manual Reference)
 
 If you or the user prefer manual inspection/editing instead of `scripts/install.mjs`, here are the exact files and formats:
-
-### A. Antigravity (`agy`)
 
 1. **MCP Server** (`~/.gemini/config/mcp_config.json`):
    Add under `"mcpServers"` (do not remove existing servers):
@@ -92,45 +84,10 @@ If you or the user prefer manual inspection/editing instead of `scripts/install.
          "hooks": [
            {
              "type": "command",
-             "command": "node \"/ABS/PATH/TO/codemode-repl-mcp/hooks/enforce-repl.mjs\" --harness agy --server codemode-repl-mcp --lang en",
+             "command": "node \"/ABS/PATH/TO/codemode-repl-mcp/hooks/enforce-repl.mjs\" --server codemode-repl-mcp --lang en",
              "timeout": 10
            }
          ]
-       }
-     ]
-   }
-   ```
-
-### B. Codex (`codex`)
-
-Respect `$CODEX_HOME` if set; otherwise use `~/.codex`.
-
-1. **MCP Server** (`~/.codex/config.toml`):
-   ```toml
-   [mcp_servers.codemode-repl-mcp]
-   command = "node"
-   args = ["/ABS/PATH/TO/codemode-repl-mcp/src/cli.mjs"]
-
-   [mcp_servers.codemode-repl-mcp.env]
-   CODE_MODE_HARNESS = "codex"
-   ```
-   If enabling hooks, also ensure under `[features]`:
-   ```toml
-   [features]
-   hooks = true
-   ```
-2. **Global Resident Prompt** (`~/.codex/AGENTS.md`):
-   Append the contents of `prompts/codex-agents.en.md` (or `prompts/codex-agents.zh-CN.md`). It is wrapped in `<!-- codemode-repl-mcp:start --> ... <!-- codemode-repl-mcp:end -->` markers so future updates replace only that block.
-3. **Optional PreToolUse Enforce Hook** (`~/.codex/hooks.json`):
-   Merge into `hooks.PreToolUse` (preserving existing entries):
-   ```json
-   {
-     "matcher": "^Bash$",
-     "hooks": [
-       {
-         "type": "command",
-         "command": "node \"/ABS/PATH/TO/codemode-repl-mcp/hooks/enforce-repl.mjs\" --harness codex --server codemode-repl-mcp --lang en",
-         "timeout": 10
        }
      ]
    }
@@ -143,7 +100,7 @@ Respect `$CODEX_HOME` if set; otherwise use `~/.codex`.
 Before telling the user you are done, verify:
 1. `node scripts/install.mjs --check` prints `[OK]` for all 5 checks (`node >= 24`, `rg`, `fd/fdfind`, `MCP stdio + persistent state`, `enforce-repl hook`).
 2. Existing user MCP servers, hooks, and rules were preserved intact.
-3. Remind the user to **start a new session / restart Codex or Antigravity** — MCP servers and `hooks.json` are loaded at session startup and do not hot-reload inside the current session.
+3. Remind the user to **start a new session / restart Antigravity (`agy`)** — MCP servers and `hooks.json` are loaded at session startup and do not hot-reload inside the current session.
 
 ---
 
@@ -151,6 +108,6 @@ Before telling the user you are done, verify:
 
 ```bash
 cd "$INSTALL_DIR"
-node scripts/install.mjs --target all --uninstall
+node scripts/install.mjs --uninstall
 ```
-This removes only `codemode-repl-mcp`'s MCP entry, rule file / marked `AGENTS.md` block, and enforce hook entry without touching any other user configuration.
+This removes only `codemode-repl-mcp`'s MCP entry, rule file, and enforce hook entry without touching any other user configuration.

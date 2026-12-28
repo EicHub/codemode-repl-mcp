@@ -58,7 +58,7 @@ function parsePost({ exitCode, stderr, stdout }) {
  * Optional external PreToolUse / PostToolUse bridge.
  * Disabled by default. Enable by setting CODE_MODE_HOOK_CMD to an executable
  * command (e.g. "/path/to/my-hook.py" or "node /path/to/hook.mjs").
- * Protocol: writes Claude/Codex-compatible hook JSON to stdin, parses JSON stdout.
+ * Protocol: writes standard PreToolUse/PostToolUse hook JSON to stdin, parses JSON stdout.
  */
 export async function hook(scope, tool, input, cwd = scope.cwd) {
   const cmd = process.env.CODE_MODE_HOOK_CMD?.trim()

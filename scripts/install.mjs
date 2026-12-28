@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Deterministic, idempotent installer / uninstaller / self-check for
-// codemode-repl-mcp targeting Antigravity (agy) and Codex.
+// codemode-repl-mcp targeting Antigravity (agy).
 // Safe to run by humans or directly by AI agents.
 
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -13,40 +13,54 @@ import { fileURLToPath } from 'node:url'
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const CLI_PATH = join(REPO_ROOT, 'src', 'cli.mjs')
 const HOOK_PATH = join(REPO_ROOT, 'hooks', 'enforce-repl.mjs')
-const MARKER_START = '<!-- codemode-repl-mcp:start -->'
-const MARKER_END = '<!-- codemode-repl-mcp:end -->'
 
 function parseArgs(argv) {
   const opts = {
-    target: null,
     lang: 'en',
     hook: true,
     server: 'codemode-repl-mcp',
     uninstall: false,
     check: false,
+    checkOnly: false,
     dryRun: false,
   }
+  let hasAction = false
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--target' && argv[i + 1]) opts.target = argv[++i]
-    else if (a === '--lang' && argv[i + 1]) opts.lang = argv[++i]
-    else if (a === '--server' && argv[i + 1]) opts.server = argv[++i]
-    else if (a === '--hook') opts.hook = true
-    else if (a === '--no-hook') opts.hook = false
-    else if (a === '--uninstall') opts.uninstall = true
-    else if (a === '--check') opts.check = true
-    else if (a === '--dry-run') opts.dryRun = true
-    else if (a === '--help' || a === '-h') {
-      console.log(`Usage: node scripts/install.mjs --target <agy|codex|all> [options]
+    if (a === '--target' && argv[i + 1]) {
+      const t = argv[++i]
+      if (t !== 'agy') throw new Error('--target only supports agy')
+      hasAction = true
+    } else if (a === '--lang' && argv[i + 1]) {
+      opts.lang = argv[++i]
+      hasAction = true
+    } else if (a === '--server' && argv[i + 1]) {
+      opts.server = argv[++i]
+      hasAction = true
+    } else if (a === '--hook') {
+      opts.hook = true
+      hasAction = true
+    } else if (a === '--no-hook') {
+      opts.hook = false
+      hasAction = true
+    } else if (a === '--uninstall') {
+      opts.uninstall = true
+      hasAction = true
+    } else if (a === '--check') {
+      opts.check = true
+    } else if (a === '--dry-run') {
+      opts.dryRun = true
+      hasAction = true
+    } else if (a === '--help' || a === '-h') {
+      console.log(`Usage: node scripts/install.mjs [options]
 
 Options:
-  --target <agy|codex|all>  Client(s) to configure (required unless --check only)
-  --lang <en|zh>            Prompt & hook nudge language (default: en)
-  --hook / --no-hook        Install or skip PreToolUse enforce hook (default: --hook)
-  --server <name>           MCP server name (default: codemode-repl-mcp)
-  --uninstall               Remove codemode-repl-mcp config, prompt, and hook cleanly
-  --check                   Run environment, MCP handshake, and hook smoke checks
-  --dry-run                 Print planned changes without writing files`)
+  --lang <en|zh>      Prompt & hook nudge language (default: en)
+  --hook / --no-hook  Install or skip PreToolUse enforce hook (default: --hook)
+  --server <name>     MCP server name (default: codemode-repl-mcp)
+  --uninstall         Remove codemode-repl-mcp config, rule, and hook cleanly
+  --check             Run environment, MCP handshake, and hook smoke checks
+  --dry-run           Print planned changes without writing files`)
       process.exit(0)
     } else {
       throw new Error(`Unknown argument: ${a}`)
@@ -54,9 +68,7 @@ Options:
   }
   if (!['en', 'zh'].includes(opts.lang)) throw new Error('--lang must be en or zh')
   if (!/^[a-zA-Z0-9_-]+$/.test(opts.server)) throw new Error('--server must match ^[a-zA-Z0-9_-]+$')
-  if (!opts.check && !['agy', 'codex', 'all'].includes(opts.target)) {
-    throw new Error('--target must be agy, codex, or all (or pass --check)')
-  }
+  opts.checkOnly = opts.check && !hasAction
   return opts
 }
 
@@ -86,20 +98,16 @@ function removeFile(file, dryRun, log) {
   log.push(`removed ${file}`)
 }
 
-function buildHookCommand(harness, server, lang) {
-  const parts = ['node', JSON.stringify(HOOK_PATH), '--harness', harness, '--server', server, '--lang', lang]
-  return parts.join(' ')
+function buildHookCommand(server, lang) {
+  return ['node', JSON.stringify(HOOK_PATH), '--server', server, '--lang', lang].join(' ')
 }
 
-function promptText(harness, lang, server) {
+function promptText(lang, server) {
   const suffix = lang === 'zh' ? 'zh-CN' : 'en'
-  const file = harness === 'agy'
-    ? join(REPO_ROOT, 'prompts', `agy-rule.${suffix}.md`)
-    : join(REPO_ROOT, 'prompts', `codex-agents.${suffix}.md`)
+  const file = join(REPO_ROOT, 'prompts', `agy-rule.${suffix}.md`)
   return readFileSync(file, 'utf8').replaceAll('codemode-repl-mcp', server)
 }
 
-// --- Antigravity (agy) ---
 function installAgy(opts, log) {
   const cfgDir = join(homedir(), '.gemini', 'config')
   const mcpFile = join(cfgDir, 'mcp_config.json')
@@ -107,7 +115,6 @@ function installAgy(opts, log) {
   const hooksFile = join(cfgDir, 'hooks.json')
   const hookKey = `${opts.server}-enforce`
 
-  // 1. MCP config
   const mcp = readJsonOrEmpty(mcpFile)
   mcp.mcpServers ??= {}
   if (opts.uninstall) {
@@ -126,6 +133,7 @@ function installAgy(opts, log) {
     return
   }
 
+  // 1. MCP config
   mcp.mcpServers[opts.server] = {
     command: 'node',
     args: [CLI_PATH],
@@ -134,7 +142,7 @@ function installAgy(opts, log) {
   writeText(mcpFile, JSON.stringify(mcp, null, 2) + '\n', opts.dryRun, log)
 
   // 2. Global always-on rule
-  writeText(ruleFile, promptText('agy', opts.lang, opts.server), opts.dryRun, log)
+  writeText(ruleFile, promptText(opts.lang, opts.server), opts.dryRun, log)
 
   // 3. Optional PreToolUse enforce hook
   if (opts.hook) {
@@ -147,7 +155,7 @@ function installAgy(opts, log) {
           hooks: [
             {
               type: 'command',
-              command: buildHookCommand('agy', opts.server, opts.lang),
+              command: buildHookCommand(opts.server, opts.lang),
               timeout: 10,
             },
           ],
@@ -155,175 +163,12 @@ function installAgy(opts, log) {
       ],
     }
     writeText(hooksFile, JSON.stringify(hooks, null, 2) + '\n', opts.dryRun, log)
-  }
-}
-
-// --- Minimal section-aware TOML updater (avoids mangling existing user tables) ---
-function upsertTomlSection(raw, sectionHeader, bodyLines) {
-  const lines = raw ? raw.split(/\r?\n/) : []
-  const target = `[${sectionHeader}]`
-  let start = -1
-  let end = lines.length
-  for (let i = 0; i < lines.length; i++) {
-    const t = lines[i].trim()
-    if (t === target) {
-      start = i
-      for (let j = i + 1; j < lines.length; j++) {
-        if (/^\s*\[/.test(lines[j])) {
-          end = j
-          break
-        }
-      }
-      break
+  } else if (existsSync(hooksFile)) {
+    const hooks = readJsonOrEmpty(hooksFile)
+    if (Object.hasOwn(hooks, hookKey)) {
+      delete hooks[hookKey]
+      writeText(hooksFile, JSON.stringify(hooks, null, 2) + '\n', opts.dryRun, log)
     }
-  }
-  const block = [target, ...bodyLines, '']
-  if (start >= 0) {
-    lines.splice(start, end - start, ...block)
-  } else {
-    if (lines.length && lines.at(-1).trim() !== '') lines.push('')
-    lines.push(...block)
-  }
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n'
-}
-
-function removeTomlSection(raw, sectionHeader) {
-  const lines = raw.split(/\r?\n/)
-  const target = `[${sectionHeader}]`
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() === target) {
-      let end = lines.length
-      for (let j = i + 1; j < lines.length; j++) {
-        if (/^\s*\[/.test(lines[j])) {
-          end = j
-          break
-        }
-      }
-      lines.splice(i, end - i)
-      return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n'
-    }
-  }
-  return raw
-}
-
-function ensureTomlFeatureHooksTrue(raw) {
-  const lines = raw ? raw.split(/\r?\n/) : []
-  let start = -1
-  let end = lines.length
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() === '[features]') {
-      start = i
-      for (let j = i + 1; j < lines.length; j++) {
-        if (/^\s*\[/.test(lines[j])) {
-          end = j
-          break
-        }
-      }
-      break
-    }
-  }
-  if (start === -1) {
-    return upsertTomlSection(raw, 'features', ['hooks = true'])
-  }
-  for (let i = start + 1; i < end; i++) {
-    if (/^\s*hooks\s*=/.test(lines[i])) {
-      lines[i] = 'hooks = true'
-      return lines.join('\n').trimEnd() + '\n'
-    }
-  }
-  lines.splice(start + 1, 0, 'hooks = true')
-  return lines.join('\n').trimEnd() + '\n'
-}
-
-function upsertMarkedBlock(existing, block) {
-  const clean = block.trim()
-  const re = new RegExp(`${MARKER_START}[\\s\\S]*?${MARKER_END}`, 'm')
-  if (re.test(existing)) {
-    return existing.replace(re, clean).trimEnd() + '\n'
-  }
-  if (!existing.trim()) return clean + '\n'
-  return existing.trimEnd() + '\n\n' + clean + '\n'
-}
-
-function removeMarkedBlock(existing) {
-  const re = new RegExp(`\\n*${MARKER_START}[\\s\\S]*?${MARKER_END}\\n*`, 'm')
-  const updated = existing.replace(re, '\n\n').trim()
-  return updated ? updated + '\n' : ''
-}
-
-// --- Codex ---
-function installCodex(opts, log) {
-  const codexHome = process.env.CODEX_HOME || join(homedir(), '.codex')
-  const configToml = join(codexHome, 'config.toml')
-  const agentsMd = join(codexHome, 'AGENTS.md')
-  const hooksFile = join(codexHome, 'hooks.json')
-  const section = `mcp_servers.${opts.server}`
-  const envSection = `mcp_servers.${opts.server}.env`
-  const hookCmd = buildHookCommand('codex', opts.server, opts.lang)
-
-  if (opts.uninstall) {
-    if (existsSync(configToml)) {
-      let raw = readFileSync(configToml, 'utf8')
-      const next = removeTomlSection(removeTomlSection(raw, envSection), section)
-      if (next !== raw) writeText(configToml, next, opts.dryRun, log)
-    }
-    if (existsSync(agentsMd)) {
-      const raw = readFileSync(agentsMd, 'utf8')
-      const next = removeMarkedBlock(raw)
-      if (next !== raw) writeText(agentsMd, next, opts.dryRun, log)
-    }
-    if (existsSync(hooksFile)) {
-      const cfg = readJsonOrEmpty(hooksFile)
-      if (Array.isArray(cfg?.hooks?.PreToolUse)) {
-        const before = cfg.hooks.PreToolUse.length
-        cfg.hooks.PreToolUse = cfg.hooks.PreToolUse.filter(
-          entry => !entry?.hooks?.some(h => typeof h.command === 'string' && h.command.includes('enforce-repl.mjs'))
-        )
-        if (cfg.hooks.PreToolUse.length !== before) {
-          writeText(hooksFile, JSON.stringify(cfg, null, 2) + '\n', opts.dryRun, log)
-        }
-      }
-    }
-    return
-  }
-
-  // 1. config.toml
-  let toml = existsSync(configToml) ? readFileSync(configToml, 'utf8') : ''
-  toml = upsertTomlSection(toml, section, [
-    'command = "node"',
-    `args = [${JSON.stringify(CLI_PATH)}]`,
-  ])
-  toml = upsertTomlSection(toml, envSection, [
-    'CODE_MODE_HARNESS = "codex"',
-    'CODE_MODE_MAX_OUTPUT_BYTES = "32000"',
-  ])
-  if (opts.hook) toml = ensureTomlFeatureHooksTrue(toml)
-  writeText(configToml, toml, opts.dryRun, log)
-
-  // 2. AGENTS.md marked block
-  const existingAgents = existsSync(agentsMd) ? readFileSync(agentsMd, 'utf8') : ''
-  const nextAgents = upsertMarkedBlock(existingAgents, promptText('codex', opts.lang, opts.server))
-  writeText(agentsMd, nextAgents, opts.dryRun, log)
-
-  // 3. Optional PreToolUse enforce hook
-  if (opts.hook) {
-    const cfg = readJsonOrEmpty(hooksFile)
-    cfg.hooks ??= {}
-    cfg.hooks.PreToolUse ??= []
-    cfg.hooks.PreToolUse = cfg.hooks.PreToolUse.filter(
-      entry => !entry?.hooks?.some(h => typeof h.command === 'string' && h.command.includes('enforce-repl.mjs'))
-    )
-    cfg.hooks.PreToolUse.push({
-      matcher: '^Bash$',
-      hooks: [
-        {
-          type: 'command',
-          command: hookCmd,
-          timeout: 10,
-        },
-      ],
-    })
-    writeText(hooksFile, JSON.stringify(cfg, null, 2) + '\n', opts.dryRun, log)
   }
 }
 
@@ -372,7 +217,6 @@ async function checkMcpHandshake() {
   })
 }
 
-// --- Self-check ---
 async function runCheck() {
   const results = []
   const major = Number(process.versions.node.split('.')[0])
@@ -389,11 +233,10 @@ async function runCheck() {
   const mcpCheck = await checkMcpHandshake()
   results.push({ name: 'MCP stdio + persistent state', ok: mcpCheck.ok, detail: mcpCheck.detail })
 
-  // Enforce hook smoke (deny rg, allow SHELL_OK=1 rg)
   const denyPayload = JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: 'rg foo src/' } } })
   const allowPayload = JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: 'SHELL_OK=1 rg foo src/' } } })
-  const hDeny = spawnSync('node', [HOOK_PATH, '--harness', 'agy', '--no-config-check'], { input: denyPayload, encoding: 'utf8' })
-  const hAllow = spawnSync('node', [HOOK_PATH, '--harness', 'agy', '--no-config-check'], { input: allowPayload, encoding: 'utf8' })
+  const hDeny = spawnSync('node', [HOOK_PATH, '--no-config-check'], { input: denyPayload, encoding: 'utf8' })
+  const hAllow = spawnSync('node', [HOOK_PATH, '--no-config-check'], { input: allowPayload, encoding: 'utf8' })
   const hookOk = hDeny.stdout.includes('"deny"') && hAllow.stdout.trim() === ''
   results.push({ name: 'enforce-repl hook', ok: hookOk, detail: hookOk ? 'deny/SHELL_OK pass' : 'unexpected output' })
 
@@ -408,12 +251,11 @@ async function runCheck() {
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
   const log = []
-  if (opts.target === 'agy' || opts.target === 'all') installAgy(opts, log)
-  if (opts.target === 'codex' || opts.target === 'all') installCodex(opts, log)
+  if (!opts.checkOnly) installAgy(opts, log)
   for (const entry of log) console.log(entry)
   if (opts.check) await runCheck()
-  if (!opts.uninstall && opts.target && !opts.dryRun) {
-    console.log('\nDone. Restart your Codex / Antigravity session for the new MCP server and hooks to take effect.')
+  if (!opts.uninstall && !opts.checkOnly && !opts.dryRun) {
+    console.log('\nDone. Restart your Antigravity (agy) session for the new MCP server and hooks to take effect.')
   }
 }
 
